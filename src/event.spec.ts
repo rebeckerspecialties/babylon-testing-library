@@ -1,31 +1,28 @@
-import {
-    Engine,
-    Mesh,
-    MeshBuilder,
-    NullEngine,
-    Scene,
-    Vector2,
-} from '@babylonjs/core';
+import '@babylonjs/core/Materials/standardMaterial';
+import { Vector2 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import type { Scene } from '@babylonjs/core/scene';
+import { AdvancedDynamicTexture } from '@babylonjs/gui/2D/advancedDynamicTexture';
+import { Button } from '@babylonjs/gui/2D/controls/button';
+import type { Control } from '@babylonjs/gui/2D/controls/control';
+import { Grid } from '@babylonjs/gui/2D/controls/grid';
+import { createTestScene } from './createTestScene';
 import { Event, createEvent, fireEvent } from './event';
 import { EventMap, eventMap } from './eventMap';
-import { AdvancedDynamicTexture, Button, Control, Grid } from '@babylonjs/gui';
 
 describe('event', () => {
     let scene: Scene,
-        engine: Engine,
+        dispose: () => void,
         texture: AdvancedDynamicTexture,
         containerControl: Grid,
         expectedControl: Control,
         uiPlane: Mesh;
 
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
-
     beforeEach(() => {
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
 
-        uiPlane = MeshBuilder.CreatePlane('container');
+        uiPlane = MeshBuilder.CreatePlane('container', {}, scene);
         texture = AdvancedDynamicTexture.CreateForMesh(uiPlane);
 
         containerControl = new Grid('container');
@@ -38,14 +35,7 @@ describe('event', () => {
     });
 
     afterEach(() => {
-        texture.dispose();
-        uiPlane.material?.dispose();
-        uiPlane.dispose();
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     it.each(Object.keys(eventMap))(
@@ -79,6 +69,18 @@ describe('event', () => {
             expect(spy).toHaveBeenCalledTimes(1);
         }
     );
+
+    it('fires pointerMove on onPointerMoveObservable (regression: was wired to pointer up)', () => {
+        const moveSpy = jest.fn();
+        const upSpy = jest.fn();
+        expectedControl.onPointerMoveObservable.add(moveSpy as null);
+        expectedControl.onPointerUpObservable.add(upSpy as null);
+
+        fireEvent.pointerMove(expectedControl);
+
+        expect(moveSpy).toHaveBeenCalledTimes(1);
+        expect(upSpy).not.toHaveBeenCalled();
+    });
 
     it('should throw when fireEvent is called with a bad observable name', () => {
         expect(() => {

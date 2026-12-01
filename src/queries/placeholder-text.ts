@@ -1,4 +1,5 @@
-import { Control, InputText } from '@babylonjs/gui';
+import type { Control } from '@babylonjs/gui/2D/controls/control';
+import { InputText } from '@babylonjs/gui/2D/controls/inputText';
 import { BabylonContainer, findAllMatchingDescendants } from './utils';
 import { buildQueries } from '../query-helpers';
 

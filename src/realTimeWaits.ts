@@ -1,6 +1,7 @@
 import {
     advanceFakeTimers,
     realNow,
+    realSleep,
     timersAreFaked,
     yieldRealMacrotask,
 } from './fakeTimers';
@@ -40,10 +41,11 @@ const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
 /**
  * Advances the wait by one interval: under fake timers, advance the fake
  * clock and yield one real macrotask so genuine async work can progress;
- * under real timers, sleep for the interval.
+ * under real timers, sleep for at most `remainingMs` (clamped to `interval`).
  */
 const pumpOnce = async (
     interval: number,
+    remainingMs: number,
     wrapper: (pump: () => Promise<void>) => unknown
 ): Promise<void> => {
     await wrapper(async () => {
@@ -51,9 +53,13 @@ const pumpOnce = async (
             advanceFakeTimers(interval);
             await yieldRealMacrotask();
         } else {
-            await new Promise<void>((resolve) => {
-                setTimeout(resolve, interval);
-            });
+            const sleepMs = Math.max(0, Math.min(interval, remainingMs));
+            const sleep = realSleep(sleepMs);
+            try {
+                await sleep.promise;
+            } finally {
+                sleep.cancel();
+            }
         }
     });
 };
@@ -82,7 +88,8 @@ export const waitForRealTime = async <T>(
 ): Promise<T> => {
     const { timeout = 1000, interval = 50, wrapper = defaultWrapper } = options;
     const startedAt = realNow();
-    const withinDeadline = () => realNow() - startedAt <= timeout;
+    const remainingMs = () => Math.max(0, timeout - (realNow() - startedAt));
+    const withinDeadline = () => realNow() - startedAt < timeout;
     // Assigned before every read: each throw below follows an assignment.
     let lastError: unknown;
 
@@ -95,7 +102,7 @@ export const waitForRealTime = async <T>(
             if (!withinDeadline()) {
                 throw lastError;
             }
-            await pumpOnce(interval, wrapper);
+            await pumpOnce(interval, remainingMs(), wrapper);
             continue;
         }
 
@@ -104,7 +111,7 @@ export const waitForRealTime = async <T>(
         }
 
         let outcome: SettledOutcome<T> | undefined;
-        Promise.resolve(result).then(
+        const settled = Promise.resolve(result).then(
             (value) => {
                 outcome = { state: 'resolved', value };
             },
@@ -113,6 +120,11 @@ export const waitForRealTime = async <T>(
             }
         );
 
+        // Drain immediate microtasks first so an already-settled async
+        // callback (e.g. `async () => 42`) returns without mutating the fake
+        // clock or paying a full real-timer poll interval.
+        await Promise.resolve();
+
         // A pending promise is not a successful poll, but it must not pump
         // unbounded either: once the real deadline lapses, the wait ends
         // with a named timeout error instead of hanging until the test
@@ -120,11 +132,38 @@ export const waitForRealTime = async <T>(
         // in-deadline pump is still honored.
         while (outcome === undefined) {
             if (!withinDeadline()) {
-                throw new Error(
-                    `Timed out in waitForRealTime: callback promise still pending after ${timeout}ms`
-                );
+                // Settlement is observed via microtask handlers, which may
+                // be queued but not yet run; drain once so a promise that
+                // settled just inside the deadline is not misreported as
+                // still pending.
+                await Promise.resolve();
+                if (outcome === undefined) {
+                    throw new Error(
+                        `Timed out in waitForRealTime: callback promise still pending after ${timeout}ms`
+                    );
+                }
+                break;
             }
-            await pumpOnce(interval, wrapper);
+
+            if (timersAreFaked()) {
+                await pumpOnce(interval, remainingMs(), wrapper);
+            } else {
+                // Under real timers, wake immediately when the callback's
+                // promise settles rather than sleeping the full `interval`,
+                // and clamp to the remaining deadline.
+                const sleepMs = Math.max(
+                    1,
+                    Math.min(interval, remainingMs() || 1)
+                );
+                await wrapper(async () => {
+                    const sleep = realSleep(sleepMs);
+                    try {
+                        await Promise.race([settled, sleep.promise]);
+                    } finally {
+                        sleep.cancel();
+                    }
+                });
+            }
         }
 
         if (outcome.state === 'resolved') {
@@ -135,7 +174,7 @@ export const waitForRealTime = async <T>(
         if (!withinDeadline()) {
             throw lastError;
         }
-        await pumpOnce(interval, wrapper);
+        await pumpOnce(interval, remainingMs(), wrapper);
     }
 };
 
@@ -157,6 +196,12 @@ export const waitForAllSettled = async (
             pending -= 1;
         };
         void promise.then(settle, settle);
+    }
+
+    // Give already-settled promises a microtask turn to decrement `pending`
+    // before polling so they resolve without advancing the fake clock.
+    if (pending > 0) {
+        await Promise.resolve();
     }
 
     await waitForRealTime(() => {
