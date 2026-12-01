@@ -1,15 +1,11 @@
-import {
-    AbstractMesh,
-    Engine,
-    IMotionControllerProfile,
-    MeshBuilder,
-    NullEngine,
-    Scene,
-    TransformNode,
-    Vector3,
-    WebXRFeatureName,
-    WebXRState,
-} from '@babylonjs/core';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import type { IMotionControllerProfile } from '@babylonjs/core/XR/motionController/webXRAbstractMotionController';
+import { WebXRFeatureName } from '@babylonjs/core/XR/webXRFeaturesManager';
+import { WebXRState } from '@babylonjs/core/XR/webXRTypes';
 import {
     buildMockControllersFromProfile,
     createMockXRSession,
@@ -18,6 +14,7 @@ import {
     createMockXrExperience,
     createMockXrHand,
     createMockXrInputSource,
+    createTestScene,
     setupBabylonExpect,
 } from './index';
 
@@ -72,12 +69,20 @@ describe('createMockXrInputSource', () => {
 
         expect(inputSource.inputSource.handedness).toEqual('right');
         expect(inputSource.inputSource.gamepad?.mapping).toEqual('xr-standard');
+        expect(inputSource.inputSource.profiles).toEqual(['pico-4']);
         expect(inputSource.pointer.getChildMeshes()).toEqual([]);
     });
 
-    it('honors the handedness option', () => {
-        const inputSource = createMockXrInputSource({ handedness: 'left' });
-        expect(inputSource.inputSource.handedness).toEqual('left');
+    it('honors handedness, profiles, and uniqueId options', () => {
+        const ghostSource = createMockXrInputSource({
+            handedness: 'left',
+            profiles: [],
+            uniqueId: 'ghost-1',
+        });
+
+        expect(ghostSource.inputSource.handedness).toEqual('left');
+        expect(ghostSource.inputSource.profiles).toEqual([]);
+        expect(ghostSource.uniqueId).toEqual('ghost-1');
     });
 });
 
@@ -114,25 +119,45 @@ describe('createMockXrExperience', () => {
         ).toBeUndefined();
         expect(experience.baseExperience.state).toEqual(WebXRState.IN_XR);
     });
+
+    it('provides independent controller-removal and session-ended observables', () => {
+        const onRemovedRegistered = jest.fn();
+        const first = createMockXrExperience({
+            onControllerRemoved: onRemovedRegistered,
+        });
+        const second = createMockXrExperience();
+
+        const removed = jest.fn();
+        const otherRemoved = jest.fn();
+        const controller = createMockXrInputSource();
+
+        first.input.onControllerRemovedObservable.add(removed);
+        second.input.onControllerRemovedObservable.add(otherRemoved);
+        expect(onRemovedRegistered).toHaveBeenCalledTimes(1);
+
+        first.input.onControllerRemovedObservable.notifyObservers(controller);
+        expect(removed).toHaveBeenCalledWith(controller, expect.anything());
+        expect(otherRemoved).not.toHaveBeenCalled();
+
+        const onEnded = jest.fn();
+        first.baseExperience.sessionManager.onXRSessionEnded.add(onEnded);
+        first.baseExperience.sessionManager.onXRSessionEnded.notifyObservers(
+            undefined as never
+        );
+        expect(onEnded).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('createMockXrHand', () => {
-    let engine: Engine, scene: Scene;
-
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
+    let scene: Scene;
+    let dispose: () => void;
 
     beforeEach(() => {
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
     });
 
     afterEach(() => {
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     it('returns joint meshes by name', () => {
@@ -162,25 +187,23 @@ describe('createMockXRSession', () => {
         expect(registry['end']).toBeUndefined();
         expect(session.visibilityState).toEqual('visible');
     });
+
+    it('honors an explicit initial visibilityState option', () => {
+        const session = createMockXRSession({}, { visibilityState: 'hidden' });
+        expect(session.visibilityState).toEqual('hidden');
+    });
 });
 
 describe('buildMockControllersFromProfile', () => {
-    let engine: Engine, scene: Scene;
-
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
+    let scene: Scene;
+    let dispose: () => void;
 
     beforeEach(() => {
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
     });
 
     afterEach(() => {
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     const profile = {

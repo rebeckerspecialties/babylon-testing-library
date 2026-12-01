@@ -1,4 +1,4 @@
-import { AbstractMesh } from '@babylonjs/core';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 
 /**
  * Single-finger poke state machine. The fingertip interacts with at most one

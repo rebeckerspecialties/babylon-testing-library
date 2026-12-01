@@ -16,24 +16,22 @@
  *
  * Everything runs on NullEngine: no device, no session, no assets.
  */
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import {
-    AbstractMesh,
-    Engine,
-    FreeCamera,
-    Mesh,
-    MeshBuilder,
-    NullEngine,
     PointerEventTypes,
-    PointerInfo,
-    Quaternion,
-    Scene,
-    TransformNode,
-    Vector3,
-    WebXRHand,
-} from '@babylonjs/core';
+    type PointerInfo,
+} from '@babylonjs/core/Events/pointerEvents';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import type { WebXRHand } from '@babylonjs/core/XR/features/WebXRHandTracking';
 import {
     createMockXrHand,
     createPokeMemory,
+    createTestScene,
     DEFAULT_POKE_THRESHOLDS,
     getByMeshName,
     POKE_POINTER_TYPE,
@@ -134,8 +132,8 @@ const createPokeButton = (
 };
 
 describe('hand menu example: poking buttons with a tracked fingertip', () => {
-    let engine: Engine;
     let scene: Scene;
+    let dispose: () => void;
     let menuRoot: TransformNode;
     let playButton: PokeButton;
     let exitButton: PokeButton;
@@ -145,12 +143,8 @@ describe('hand menu example: poking buttons with a tracked fingertip', () => {
     let mem: PokeMemory;
     let now: number;
 
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
-
     beforeEach(() => {
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
         now = 0;
         mem = createPokeMemory();
 
@@ -208,11 +202,7 @@ describe('hand menu example: poking buttons with a tracked fingertip', () => {
     });
 
     afterEach(() => {
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     /** Move the tracked fingertip and render one frame. */

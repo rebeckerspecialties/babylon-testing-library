@@ -1,5 +1,5 @@
-import { Vector2 } from '@babylonjs/core';
-import { Vector2WithInfo } from '@babylonjs/gui';
+import { Vector2 } from '@babylonjs/core/Maths/math.vector';
+import { Vector2WithInfo } from '@babylonjs/gui/2D/math2D';
 
 export type EventMap = {
     pointerMove: {

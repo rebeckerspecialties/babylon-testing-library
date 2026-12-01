@@ -1,5 +1,5 @@
-import { Observable } from '@babylonjs/core';
-import { Control } from '@babylonjs/gui';
+import { Observable } from '@babylonjs/core/Misc/observable';
+import type { Control } from '@babylonjs/gui/2D/controls/control';
 import { EventMap, eventMap } from './eventMap';
 
 export type Event<K extends keyof EventMap> = {

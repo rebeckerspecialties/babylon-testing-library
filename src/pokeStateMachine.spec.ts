@@ -1,4 +1,4 @@
-import { AbstractMesh } from '@babylonjs/core';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import {
     createPokeMemory,
     DEFAULT_POKE_THRESHOLDS,

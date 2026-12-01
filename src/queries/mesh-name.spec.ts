@@ -1,10 +1,7 @@
-import {
-    AbstractMesh,
-    Engine,
-    MeshBuilder,
-    NullEngine,
-    Scene,
-} from '@babylonjs/core';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import type { Scene } from '@babylonjs/core/scene';
+import { createTestScene } from '../createTestScene';
 import {
     findByMeshName,
     getAllByMeshName,
@@ -14,23 +11,15 @@ import {
 } from './mesh-name';
 
 describe('mesh name query', () => {
-    let scene: Scene, engine: Engine, expectedMesh: AbstractMesh;
-
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
+    let scene: Scene, dispose: () => void, expectedMesh: AbstractMesh;
 
     beforeEach(() => {
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
         expectedMesh = MeshBuilder.CreateBox('hitBox', { size: 1 }, scene);
     });
 
     afterEach(() => {
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     it('should find a mesh by name', () => {

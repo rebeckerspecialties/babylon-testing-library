@@ -1,14 +1,15 @@
+import { PickingInfo } from '@babylonjs/core/Collisions/pickingInfo';
+import { Ray } from '@babylonjs/core/Culling/ray';
 import {
-    AbstractMesh,
-    Mesh,
-    Nullable,
-    PickingInfo,
     PointerEventTypes,
     PointerInfo,
-    Ray,
-    Scene,
-    Vector3,
-} from '@babylonjs/core';
+} from '@babylonjs/core/Events/pointerEvents';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import type { Scene } from '@babylonjs/core/scene';
+import type { Nullable } from '@babylonjs/core/types';
 import { RealTimeWaitOptions, waitForRealTime } from './realTimeWaits';
 
 /**
@@ -72,8 +73,15 @@ export const getPickInfo = (
         scene.render();
         const rayOrigin = resolveOrigin(scene, origin);
         const target = mesh.absolutePosition;
+        const direction = target.subtract(rayOrigin);
+        if (direction.lengthSquared() === 0) {
+            throw new Error(
+                `Cannot pick ${mesh.name}: ray origin equals mesh position (${rayOrigin.toString()}). Pass an explicit origin or add a camera.`
+            );
+        }
+        direction.normalize();
         const pickInfo = scene.pickWithRay(
-            new Ray(rayOrigin, target.subtract(rayOrigin)),
+            new Ray(rayOrigin, direction),
             filter
         );
 
@@ -97,9 +105,11 @@ const synthesizePointerEvent = (
     type: number,
     pointerType?: string
 ): MouseEvent => {
-    const event = new MouseEvent(
-        DOM_TYPE_BY_POINTER_EVENT[type] ?? 'pointermove'
-    );
+    const domType = DOM_TYPE_BY_POINTER_EVENT[type] ?? 'pointermove';
+    const event =
+        typeof MouseEvent === 'function'
+            ? new MouseEvent(domType)
+            : ({ type: domType } as unknown as MouseEvent);
     if (pointerType !== undefined) {
         // jsdom's MouseEvent has no pointerType; tag it the way Babylon's
         // WebXR near-interaction layer tags its synthesized events.
@@ -158,14 +168,20 @@ export const hoverMesh = (
     fireMeshPointer(scene, mesh, PointerEventTypes.POINTERMOVE, options);
 
 /**
- * Ray-picks a specific thin instance of a mesh by decomposing the instance's
- * world matrix into a pick target. Returns Babylon's raw pick result.
+ * Ray-picks a specific thin instance of a mesh by transforming the instance's
+ * local position through the mesh's world matrix (handling translated,
+ * rotated, scaled, and parented meshes accurately). Returns Babylon's raw
+ * pick result.
+ *
+ * When thin instances are populated asynchronously, call this inside
+ * `waitForRealTime` (rendering `scene.render()` per attempt) so the pick
+ * target stays fresh as world matrices settle.
  */
 export const pickThinInstance = (
     scene: Scene,
     mesh: Mesh,
     index: number,
-    options: Pick<MeshPickOptions, 'origin'> = {}
+    options: Pick<MeshPickOptions, 'origin' | 'filter'> = {}
 ): Nullable<PickingInfo> => {
     const origin = resolveOrigin(scene, options.origin);
     const matrices = mesh.thinInstanceGetWorldMatrices();
@@ -175,9 +191,17 @@ export const pickThinInstance = (
             `Mesh ${mesh.name} has no thin instance at index ${index} (found ${matrices.length})`
         );
     }
-    const position = Vector3.Zero();
-    transform.decompose(undefined, undefined, position);
-    position.addInPlace(mesh.absolutePosition);
+    const localPosition = Vector3.Zero();
+    transform.decompose(undefined, undefined, localPosition);
+    const worldPosition = Vector3.TransformCoordinates(
+        localPosition,
+        mesh.computeWorldMatrix(true)
+    );
 
-    return scene.pickWithRay(new Ray(origin, position.subtract(origin)));
+    const direction = worldPosition.subtract(origin);
+    if (direction.lengthSquared() > 0) {
+        direction.normalize();
+    }
+
+    return scene.pickWithRay(new Ray(origin, direction), options.filter);
 };

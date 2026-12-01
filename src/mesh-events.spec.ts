@@ -1,15 +1,14 @@
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import {
-    Engine,
-    FreeCamera,
-    Matrix,
-    Mesh,
-    MeshBuilder,
-    NullEngine,
     PointerEventTypes,
-    PointerInfo,
-    Scene,
-    Vector3,
-} from '@babylonjs/core';
+    type PointerInfo,
+} from '@babylonjs/core/Events/pointerEvents';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import { createTestScene } from './createTestScene';
 import {
     clickMesh,
     fireMeshPointer,
@@ -19,24 +18,18 @@ import {
 } from './mesh-events';
 
 describe('mesh events', () => {
-    let scene: Scene, engine: Engine, button: Mesh;
-
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
+    let scene: Scene;
+    let dispose: () => void;
+    let button: Mesh;
 
     beforeEach(() => {
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
         new FreeCamera('camera', new Vector3(0, 0, -5), scene);
         button = MeshBuilder.CreateBox('button', { size: 1 }, scene);
     });
 
     afterEach(() => {
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     it('clickMesh fires pointer down then pointer up with a real pick of the mesh', async () => {
@@ -111,15 +104,38 @@ describe('mesh events', () => {
         expect(pickInfo.pickedMesh).toEqual(button);
     });
 
-    it('rejects with the pick failure when the mesh cannot be picked', async () => {
+    it('rejects with the pick failure when the mesh is unpickable, invisible, or disabled via ancestor', async () => {
         button.isPickable = false;
-
         await expect(
-            getPickInfo(scene, button, { timeout: 150, interval: 25 })
+            getPickInfo(scene, button, { timeout: 80, interval: 20 })
+        ).rejects.toThrow('Expected to pick button, but picked: nothing');
+        button.isPickable = true;
+
+        button.isVisible = false;
+        await expect(
+            getPickInfo(scene, button, { timeout: 80, interval: 20 })
+        ).rejects.toThrow('Expected to pick button, but picked: nothing');
+        button.isVisible = true;
+
+        const parent = new TransformNode('gate', scene);
+        button.parent = parent;
+        parent.setEnabled(false);
+        await expect(
+            getPickInfo(scene, button, { timeout: 80, interval: 20 })
         ).rejects.toThrow('Expected to pick button, but picked: nothing');
     });
 
-    it('pickThinInstance picks a specific thin instance', async () => {
+    it('reports a clear diagnostic when the ray origin equals the mesh position', async () => {
+        await expect(
+            getPickInfo(scene, button, {
+                origin: Vector3.Zero(),
+                timeout: 60,
+                interval: 20,
+            })
+        ).rejects.toThrow(/ray origin equals mesh position/);
+    });
+
+    it('pickThinInstance picks a specific thin instance', () => {
         // thinInstanceAdd is gated on engine instancedArrays support (absent
         // under NullEngine); thinInstanceSetBuffer is plain data and works.
         button.thinInstanceEnablePicking = true;
@@ -135,5 +151,36 @@ describe('mesh events', () => {
 
         expect(pickInfo?.pickedMesh).toEqual(button);
         expect(pickInfo?.thinInstanceIndex).toEqual(1);
+    });
+
+    it('pickThinInstance transforms local instance positions through a rotated parented mesh world matrix', () => {
+        const root = new TransformNode('rotatedRoot', scene);
+        root.position.set(1, 0, 0);
+        // 90° around Z maps local (+3, 0, 0) to world (1, +3, 0).
+        root.rotationQuaternion = Quaternion.RotationAxis(
+            Vector3.Forward(),
+            Math.PI / 2
+        );
+        button.parent = root;
+        button.thinInstanceEnablePicking = true;
+
+        const matrices = new Float32Array(32);
+        Matrix.Translation(0, 0, 0).copyToArray(matrices, 0);
+        Matrix.Translation(3, 0, 0).copyToArray(matrices, 16);
+        button.thinInstanceSetBuffer('matrix', matrices, 16);
+        scene.render();
+
+        const pickInfo = pickThinInstance(scene, button, 1, {
+            origin: new Vector3(1, 3, -5),
+        });
+
+        expect(pickInfo?.pickedMesh).toEqual(button);
+        expect(pickInfo?.thinInstanceIndex).toEqual(1);
+    });
+
+    it('pickThinInstance throws a clear error for an out-of-range index', () => {
+        expect(() => pickThinInstance(scene, button, 0)).toThrow(
+            'Mesh button has no thin instance at index 0 (found 0)'
+        );
     });
 });

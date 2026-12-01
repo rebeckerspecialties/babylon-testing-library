@@ -1,14 +1,12 @@
 import {
-    Engine,
-    Mesh,
-    MeshBuilder,
-    NullEngine,
     PointerEventTypes,
-    PointerInfo,
-    Quaternion,
-    Scene,
-    Vector3,
-} from '@babylonjs/core';
+    type PointerInfo,
+} from '@babylonjs/core/Events/pointerEvents';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import type { Scene } from '@babylonjs/core/scene';
+import { createTestScene } from './createTestScene';
 import { POKE_POINTER_TYPE, pokeFrame, pokeRelease } from './pokeEmitter';
 import {
     createPokeMemory,
@@ -19,19 +17,15 @@ import {
 const T = DEFAULT_POKE_THRESHOLDS;
 
 describe('pokeFrame / pokeRelease', () => {
-    let engine: Engine;
     let scene: Scene;
+    let dispose: () => void;
     let hitBox: Mesh;
     let mem: PokeMemory;
     let received: PointerInfo[];
 
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
-
     beforeEach(() => {
         mem = createPokeMemory();
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
         received = [];
         scene.onPointerObservable.add((pointerInfo) => {
             received.push(pointerInfo);
@@ -46,11 +40,7 @@ describe('pokeFrame / pokeRelease', () => {
     });
 
     afterEach(() => {
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     const poke = (finger: Vector3, nowMs: number) =>

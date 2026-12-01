@@ -1,4 +1,11 @@
-import { Engine, Mesh, MeshBuilder, NullEngine, Scene } from '@babylonjs/core';
+import '@babylonjs/core/Materials/standardMaterial';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import type { Scene } from '@babylonjs/core/scene';
+import { AdvancedDynamicTexture } from '@babylonjs/gui/2D/advancedDynamicTexture';
+import { Button } from '@babylonjs/gui/2D/controls/button';
+import { Grid } from '@babylonjs/gui/2D/controls/grid';
+import { createTestScene } from '../createTestScene';
 import {
     findByName,
     getAllByName,
@@ -6,25 +13,20 @@ import {
     queryAllByName,
     queryByName,
 } from './name';
-import { AdvancedDynamicTexture, Button, Grid } from '@babylonjs/gui';
 import { BabylonContainer } from './utils';
 
 describe('name query', () => {
     let scene: Scene,
-        engine: Engine,
+        dispose: () => void,
         texture: AdvancedDynamicTexture,
         containerControl: Grid,
         expectedControl: Button,
         uiPlane: Mesh;
 
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
-
     beforeEach(() => {
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
 
-        uiPlane = MeshBuilder.CreatePlane('container');
+        uiPlane = MeshBuilder.CreatePlane('container', {}, scene);
         texture = AdvancedDynamicTexture.CreateForMesh(uiPlane);
 
         containerControl = new Grid('container');
@@ -37,14 +39,7 @@ describe('name query', () => {
     });
 
     afterEach(() => {
-        texture.dispose();
-        uiPlane.material?.dispose();
-        uiPlane.dispose();
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     const scenarios: [string, () => BabylonContainer][] = [

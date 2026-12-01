@@ -1,4 +1,4 @@
-import { Matrix, Vector3 } from '@babylonjs/core';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 /**
  * Geometry for near-field "poke" interaction: project a fingertip world

@@ -68,6 +68,43 @@ const hitBox = getByMeshName(scene, 'hitBox');
 const loaded = await findByMeshName(scene, 'avatar', { timeout: 20000 });
 ```
 
+### Scene lifecycle & frame draining
+
+#### createTestScene
+
+Creates an isolated `NullEngine` + `Scene` pair for a single test with an idempotent, throw-safe `dispose()` that guarantees `EngineStore.Instances` cleans up even if `scene.dispose()` throws. Prefer one `createTestScene()` per test (`beforeEach` / `afterEach`) over sharing a `NullEngine` in `beforeAll` — shared engines leak cached state across tests and create order-dependent flakes.
+
+```js
+let scene;
+let dispose;
+beforeEach(() => {
+    ({ scene, dispose } = createTestScene());
+});
+afterEach(() => dispose());
+```
+
+#### drainScene
+
+Renders `scene` exactly `maxFrames` times (default `60`), awaiting one microtask after each frame so render-observer continuations run before the next frame. Teardown errors (disposed scene/engine, lost WebGL context) are swallowed; real render errors are rethrown.
+
+```js
+await drainScene(scene, { maxFrames: 30 });
+```
+
+**Important contract:** `drainScene` does **not** advance Jest fake timers, does **not** yield macrotasks (real I/O cannot progress while it runs), and is **not** a "settled" signal. Babylon's `Scene._animate` does not start its animation clock while `scene.isLoading` is true, so draining frames alone leaves animations at frame 0 whenever an async load is still pending. For I/O-dependent animations, render bounded frames inside `waitForRealTime` while `!scene.isLoading` — see [`src/examples/animationAcrossLoading.spec.ts`](./src/examples/animationAcrossLoading.spec.ts).
+
+### GUI visibility checks
+
+Babylon GUI queries (`*ByText`, `*ByName`, etc.) are intentionally **visibility-blind**: they match controls even when an ancestor is hidden, `notRenderable`, transparent, or hosted on a disabled/faded mesh plane (`visibility === 0`). Pair queries with `isControlVisible` / `checkControlVisibility` or the `toBeVisibleInScene` matcher to verify a control is actually drawn for the user:
+
+```js
+const heading = getByText(scene, 'Sign in required');
+expect(heading).toBeVisibleInScene(scene); // any host mesh visibility > 0
+expect(heading).toBeVisibleInScene(scene, { minVisibility: 1 }); // fade-in complete
+```
+
+Works for both mesh-hosted (`CreateForMesh`) and fullscreen (`CreateFullscreenUI`) `AdvancedDynamicTexture`s — see [`src/examples/guiVisibility.spec.ts`](./src/examples/guiVisibility.spec.ts).
+
 ### Mesh pointer simulation
 
 Mesh interactions don't flow through GUI control observables — Babylon delivers them through `scene.onPointerObservable` with a `PickingInfo` from a ray pick. These helpers perform a real pick against the mesh and notify the scene observable exactly as Babylon's input layer would:
@@ -80,7 +117,7 @@ await fireMeshPointer(scene, hitBox, PointerEventTypes.POINTERUP, {
 });
 ```
 
-Picks render the scene and recompute the target inside every retry (a stale pick target is a classic source of CI flakes), honor `isPickable`/`isEnabled`/`isVisible` by default — a disabled button is not clickable in tests, just like on device — and enforce their timeout in real elapsed time under fake timers. The ray origin defaults to the active camera's position; pass `origin` explicitly for camera-less scenes. `pickThinInstance(scene, mesh, index)` ray-picks a specific thin instance.
+Picks render the scene and recompute the target inside every retry (a stale pick target is a classic source of CI flakes), honor `isPickable`/`isEnabled`/`isVisible` by default — a disabled button is not clickable in tests, just like on device — and enforce their timeout in real elapsed time under fake timers. The ray origin defaults to the active camera's position; pass `origin` explicitly for camera-less scenes. `pickThinInstance(scene, mesh, index)` transforms the instance's local position through the mesh's full world matrix (handling translated, rotated, scaled, and parented meshes) and ray-picks that instance — see [`src/examples/pickingUnderLoad.spec.ts`](./src/examples/pickingUnderLoad.spec.ts).
 
 ### WebXR mocks
 
@@ -94,7 +131,7 @@ const experience = createMockXrExperience({
 });
 ```
 
-Also available: `createMockXrController` (shared button/axis observables), `createMockXrControllerWithBindings` (distinct observables per component), `createMockXrInputSource`, `createMockXRSession` (listener registry you can fire), and `buildMockControllersFromProfile`, which fabricates the min/max/value transform nodes from a motion-controller profile so button/thumbstick animation code runs without loading assets.
+Also available: `createMockXrController` (shared button/axis observables), `createMockXrControllerWithBindings` (distinct observables per component), `createMockXrInputSource` (supports `handedness`, `profiles`, `uniqueId` — pass `profiles: []` to simulate malformed headset ghost sources), `createMockXRSession` (listener registry plus optional `visibilityState`), and `buildMockControllersFromProfile`, which fabricates the min/max/value transform nodes from a motion-controller profile so button/thumbstick animation code runs without loading assets. `createMockXrExperience` includes both `input.onControllerAddedObservable` and `input.onControllerRemovedObservable`, plus `baseExperience.sessionManager.onXRSessionInit` and `onXRSessionEnded` — see [`src/examples/xrLifecycle.spec.ts`](./src/examples/xrLifecycle.spec.ts).
 
 ### Finger-poke simulation (near interaction)
 
@@ -148,7 +185,17 @@ expect(node.position).toEqualVector3(new Vector3(0, 0.02, 0));
 expect(mesh.rotationQuaternion).toEqualQuaternion(Quaternion.Identity(), 1e-6);
 ```
 
-`toEqualVector3`, `toEqualQuaternion`, `toEqualMatrix`, `toEqualColor3`, and `toEqualColor4` compare via Babylon's own `equals`, with an optional epsilon argument mapping to `equalsWithEpsilon`. The raw matcher map is exported as `babylonMatchers` for direct `expect.extend` use in other runners.
+`toEqualVector3`, `toEqualQuaternion`, `toEqualMatrix`, `toEqualColor3`, `toEqualColor4` (with an optional epsilon argument mapping to `equalsWithEpsilon`), and `toBeVisibleInScene(scene, options?)` are registered by `setupBabylonExpect()`. The raw matcher map is exported as `babylonMatchers` for direct `expect.extend` use in other runners.
+
+### Runnable examples
+
+The [`src/examples/`](./src/examples) directory contains self-contained headless specs capturing common Babylon.js and WebXR testing pitfalls:
+
+- [`handMenu.spec.ts`](./src/examples/handMenu.spec.ts) — WebXR hand-menu finger-poke choreography, hover/squeeze separation, palm-down gating, debounce, and tracking-loss release.
+- [`animationAcrossLoading.spec.ts`](./src/examples/animationAcrossLoading.spec.ts) — why bare `drainScene` leaves animations stuck at frame 0 while `scene.isLoading` is true, and how `useConstantAnimationDeltaTime` + `waitForRealTime` settles deterministically across real async I/O.
+- [`guiVisibility.spec.ts`](./src/examples/guiVisibility.spec.ts) — why `*ByText` alone matches hidden/faded modals and how `toBeVisibleInScene` verifies actual user visibility.
+- [`pickingUnderLoad.spec.ts`](./src/examples/pickingUnderLoad.spec.ts) — ray-picking moving meshes and rotated/parented thin instances across async loads under fake timers.
+- [`xrLifecycle.spec.ts`](./src/examples/xrLifecycle.spec.ts) — controller disconnect (`onControllerRemovedObservable`), cancelling stale pending `onMotionControllerInitObservable` listeners, empty-profile ghost filtering, and session re-entry visibility.
 
 ### Events
 

@@ -1,9 +1,17 @@
-import { Color3, Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Scene } from '@babylonjs/core/scene';
+import { Control } from '@babylonjs/gui/2D/controls/control';
+import {
+    checkControlVisibility,
+    type ControlVisibilityOptions,
+} from './visibility';
 
 /**
  * Babylon-aware jest matchers: structural equality via Babylon's own
- * equals/equalsWithEpsilon, with readable failure output. Register them once
- * per test environment (e.g. in a jest setup file):
+ * equals/equalsWithEpsilon, plus user-facing GUI visibility checks, with
+ * readable failure output. Register them once per test environment (e.g. in
+ * a jest setup file):
  *
  *     import { setupBabylonExpect } from 'babylon-testing-library';
  *     setupBabylonExpect();
@@ -20,7 +28,7 @@ type MatcherContextLike = {
 
 type BabylonEquatable<T> = {
     equals(other: T): boolean;
-    equalsWithEpsilon(other: T, epsilon: number): boolean;
+    equalsWithEpsilon?: (other: T, epsilon: number) => boolean;
     toString(): string;
 };
 
@@ -47,11 +55,15 @@ const buildMatcher = <T extends BabylonEquatable<T>>(
         }
 
         const pass =
-            epsilon !== undefined
+            epsilon !== undefined &&
+            typeof received.equalsWithEpsilon === 'function'
                 ? received.equalsWithEpsilon(expected, epsilon)
                 : received.equals(expected);
 
         const message = () => {
+            if (pass) {
+                return `Expected ${className} not to equal: ${expected.toString()}\nReceived: ${received.toString()}`;
+            }
             const diff = this?.utils?.diff?.(expected, received);
             return `Expected: ${expected.toString()}\nReceived: ${received.toString()}${
                 diff ? `\n\n${diff}` : ''
@@ -62,12 +74,38 @@ const buildMatcher = <T extends BabylonEquatable<T>>(
     };
 };
 
+const toBeVisibleInScene = function (
+    received: unknown,
+    scene: Scene,
+    options?: ControlVisibilityOptions
+): MatcherResult {
+    if (!(received instanceof Control)) {
+        throw new Error(
+            `Expected received value to be a Control, but got: ${received}`
+        );
+    }
+
+    const result = checkControlVisibility(received, scene, options);
+    const label = received.name
+        ? `"${received.name}"`
+        : received.getClassName();
+
+    return {
+        pass: result.visible,
+        message: () =>
+            result.visible
+                ? `Expected control ${label} not to be visible in scene, but it is visible`
+                : `Expected control ${label} to be visible in scene, but ${result.reason}`,
+    };
+};
+
 export const babylonMatchers = {
     toEqualVector3: buildMatcher(Vector3, 'Vector3'),
     toEqualQuaternion: buildMatcher(Quaternion, 'Quaternion'),
     toEqualMatrix: buildMatcher(Matrix, 'Matrix'),
     toEqualColor3: buildMatcher(Color3, 'Color3'),
     toEqualColor4: buildMatcher(Color4, 'Color4'),
+    toBeVisibleInScene,
 };
 
 // The test runner's expect global; typed structurally so this module carries
@@ -99,6 +137,10 @@ declare global {
             toEqualMatrix(expected: Matrix, epsilon?: number): R;
             toEqualColor3(expected: Color3, epsilon?: number): R;
             toEqualColor4(expected: Color4, epsilon?: number): R;
+            toBeVisibleInScene(
+                scene: Scene,
+                options?: ControlVisibilityOptions
+            ): R;
         }
     }
 }

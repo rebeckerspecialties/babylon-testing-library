@@ -1,4 +1,5 @@
-import { AbstractMesh, Scene } from '@babylonjs/core';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Scene } from '@babylonjs/core/scene';
 import { buildQueries } from '../query-helpers';
 
 const getMultipleError = (_scene: Scene, name: string) =>

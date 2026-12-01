@@ -1,12 +1,8 @@
-import {
-    Engine,
-    Mesh,
-    MeshBuilder,
-    NullEngine,
-    Quaternion,
-    Scene,
-    Vector3,
-} from '@babylonjs/core';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+import type { Scene } from '@babylonjs/core/scene';
+import { createTestScene } from './createTestScene';
 import { PokeProbe, probePoke } from './pokeGeometry';
 
 // Hitbox dims mirror a real menu button: wide (40mm) in X/Z, thin (1mm) in
@@ -16,16 +12,12 @@ const HALF_WIDE = 0.02; // 0.5 * 0.04
 const MARGIN = 0.004;
 
 describe('probePoke', () => {
-    let engine: Engine;
     let scene: Scene;
+    let dispose: () => void;
     let box: Mesh;
 
-    beforeAll(() => {
-        engine = new NullEngine();
-    });
-
     beforeEach(() => {
-        scene = new Scene(engine);
+        ({ scene, dispose } = createTestScene());
         box = MeshBuilder.CreateBox('hitBox', { size: 1 }, scene);
         box.scaling = new Vector3(0.04, 0.001, 0.04);
         box.position = Vector3.Zero();
@@ -34,12 +26,7 @@ describe('probePoke', () => {
     });
 
     afterEach(() => {
-        box.dispose();
-        scene.dispose();
-    });
-
-    afterAll(() => {
-        engine.dispose();
+        dispose();
     });
 
     const probe = (finger: Vector3) =>

@@ -1,19 +1,23 @@
-import {
-    AbstractMesh,
-    IMotionControllerProfile,
-    IWebXRFeature,
-    Observable,
-    Quaternion,
-    Scene,
-    TransformNode,
-    WebXRAbstractMotionController,
-    WebXRDefaultExperience,
-    WebXRFeatureName,
+import { Quaternion } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { Observable } from '@babylonjs/core/Misc/observable';
+import type { Scene } from '@babylonjs/core/scene';
+import type {
     WebXRHand,
     WebXRHandTracking,
-    WebXRInputSource,
-    WebXRState,
-} from '@babylonjs/core';
+} from '@babylonjs/core/XR/features/WebXRHandTracking';
+import type {
+    IMotionControllerProfile,
+    WebXRAbstractMotionController,
+} from '@babylonjs/core/XR/motionController/webXRAbstractMotionController';
+import type { WebXRDefaultExperience } from '@babylonjs/core/XR/webXRDefaultExperience';
+import {
+    type IWebXRFeature,
+    WebXRFeatureName,
+} from '@babylonjs/core/XR/webXRFeaturesManager';
+import type { WebXRInputSource } from '@babylonjs/core/XR/webXRInputSource';
+import { WebXRState } from '@babylonjs/core/XR/webXRTypes';
 
 /**
  * Headless mocks for Babylon's WebXR surface, for testing hand- and
@@ -79,8 +83,8 @@ export function createMockXrControllerWithBindings(bindings: string[]) {
                 return [
                     button,
                     {
-                        onButtonStateChangedObservable,
                         onAxisValueChangedObservable,
+                        onButtonStateChangedObservable,
                     },
                 ];
             })
@@ -103,6 +107,10 @@ export interface MockXrInputSourceOptions {
     /** Invoked when the first observer of onMeshLoadedObservable is added. */
     onMeshLoaded?: () => void;
     handedness?: XRHandedness;
+    /** Input profiles reported on `inputSource.profiles` (default `['pico-4']`). Pass `[]` to simulate malformed ghost sources. */
+    profiles?: string[];
+    /** Optional `uniqueId` for distinguishing multiple input sources. */
+    uniqueId?: string;
 }
 
 /**
@@ -116,9 +124,12 @@ export function createMockXrInputSource(
         onMotionControllerInit,
         onMeshLoaded,
         handedness = 'right',
+        profiles = ['pico-4'],
+        uniqueId,
     } = options;
 
     return {
+        ...(uniqueId !== undefined ? { uniqueId } : {}),
         onMotionControllerInitObservable: new Observable(
             onMotionControllerInit
         ),
@@ -128,7 +139,7 @@ export function createMockXrInputSource(
             gamepad: {
                 mapping: 'xr-standard',
             },
-            profiles: ['pico-4'],
+            profiles,
         },
         pointer: {
             getChildMeshes: () => [],
@@ -140,6 +151,8 @@ export function createMockXrInputSource(
 export interface MockXrExperienceOptions {
     /** Invoked when the first observer of input.onControllerAddedObservable is added. */
     onControllerAdded?: () => void;
+    /** Invoked when the first observer of input.onControllerRemovedObservable is added. */
+    onControllerRemoved?: () => void;
     /** When true, getEnabledFeature(HAND_TRACKING) returns a mock hand-tracking feature. */
     handTrackingEnabled?: boolean;
     state?: WebXRState;
@@ -149,14 +162,15 @@ export interface MockXrExperienceOptions {
 
 /**
  * A WebXRDefaultExperience covering the observable surface hand/controller
- * menu code touches: controller added, state changes, session init, and the
- * hand-tracking feature lookup.
+ * menu code touches: controller added/removed, state changes, session
+ * init/end, and the hand-tracking feature lookup.
  */
 export function createMockXrExperience(
     options: MockXrExperienceOptions = {}
 ): WebXRDefaultExperience {
     const {
         onControllerAdded,
+        onControllerRemoved,
         handTrackingEnabled = false,
         state = WebXRState.IN_XR,
         getHandByControllerId = () => null as unknown as WebXRHand,
@@ -165,7 +179,12 @@ export function createMockXrExperience(
 
     return {
         input: {
-            onControllerAddedObservable: new Observable(onControllerAdded),
+            onControllerAddedObservable: new Observable<WebXRInputSource>(
+                onControllerAdded
+            ),
+            onControllerRemovedObservable: new Observable<WebXRInputSource>(
+                onControllerRemoved
+            ),
         },
         baseExperience: {
             featuresManager: {
@@ -192,6 +211,7 @@ export function createMockXrExperience(
             onStateChangedObservable: new Observable(),
             sessionManager: {
                 onXRSessionInit: new Observable(),
+                onXRSessionEnded: new Observable(),
             },
             state,
         },
@@ -212,13 +232,20 @@ export function createMockXrHand(
     } as unknown as WebXRHand;
 }
 
+export interface MockXRSessionOptions {
+    /** Initial `visibilityState` reported by the mock session (default `'visible'`). */
+    visibilityState?: XRVisibilityState;
+}
+
 /**
  * An XRSession that records event listeners into the given registry so tests
  * can invoke them (e.g. registry['end']()) to simulate session events.
  */
 export function createMockXRSession(
-    registry: Record<string, () => void>
+    registry: Record<string, () => void>,
+    options: MockXRSessionOptions = {}
 ): XRSession {
+    const { visibilityState = 'visible' } = options;
     return {
         addEventListener: (name: string, callback: () => void) => {
             registry[name] = callback;
@@ -226,7 +253,7 @@ export function createMockXRSession(
         removeEventListener: (name: string) => {
             delete registry[name];
         },
-        visibilityState: 'visible',
+        visibilityState,
     } as unknown as XRSession;
 }
 

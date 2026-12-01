@@ -1,11 +1,11 @@
+import { PickingInfo } from '@babylonjs/core/Collisions/pickingInfo';
 import {
-    AbstractMesh,
-    PickingInfo,
     PointerEventTypes,
     PointerInfo,
-    Scene,
-    Vector3,
-} from '@babylonjs/core';
+} from '@babylonjs/core/Events/pointerEvents';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Scene } from '@babylonjs/core/scene';
 import { PokeProbe, probePoke } from './pokeGeometry';
 import {
     DEFAULT_POKE_THRESHOLDS,
@@ -47,9 +47,13 @@ const _candidate: PokeCandidate = {
 let _nearEvent: MouseEvent | undefined;
 function nearPointerEvent(): MouseEvent {
     if (!_nearEvent) {
-        // MouseEvent carries no pointerType; tag one so consumers can filter
-        // poke-synthesized events.
-        _nearEvent = new MouseEvent('pointermove');
+        // MouseEvent carries no pointerType (and does not exist in node
+        // environments); tag one so consumers can filter poke-synthesized
+        // events.
+        _nearEvent =
+            typeof MouseEvent === 'function'
+                ? new MouseEvent('pointermove')
+                : ({ type: 'pointermove' } as unknown as MouseEvent);
         Object.defineProperty(_nearEvent, 'pointerType', {
             value: POKE_POINTER_TYPE,
         });
