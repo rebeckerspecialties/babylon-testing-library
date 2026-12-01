@@ -27,6 +27,52 @@ describe('waitForRealTime', () => {
         await expect(waitForRealTime(() => 42)).resolves.toBe(42);
     });
 
+    it('returns an already-resolved async callback without advancing fake timers or sleeping a full interval', async () => {
+        jest.useFakeTimers();
+        const startFakeNow = Date.now();
+
+        await expect(waitForRealTime(async () => 'instant')).resolves.toBe(
+            'instant'
+        );
+        expect(Date.now()).toBe(startFakeNow);
+
+        jest.useRealTimers();
+        const startReal = Date.now();
+        await expect(
+            waitForRealTime(async () => 'instant-real', { interval: 500 })
+        ).resolves.toBe('instant-real');
+        expect(Date.now() - startReal).toBeLessThan(200);
+    });
+
+    it('wakes immediately under real timers when an async callback settles faster than interval', async () => {
+        const startReal = Date.now();
+        const result = await waitForRealTime(
+            () =>
+                new Promise<string>((resolve) => {
+                    setTimeout(() => resolve('fast'), 15);
+                }),
+            { timeout: 2000, interval: 1000 }
+        );
+
+        expect(result).toBe('fast');
+        expect(Date.now() - startReal).toBeLessThan(300);
+    });
+
+    it('clamps real-timer sleep to the remaining timeout instead of overshooting by interval', async () => {
+        const startReal = Date.now();
+
+        await expect(
+            waitForRealTime(
+                () => {
+                    throw new Error('not ready');
+                },
+                { timeout: 80, interval: 5000 }
+            )
+        ).rejects.toThrow('not ready');
+
+        expect(Date.now() - startReal).toBeLessThan(500);
+    });
+
     it('resolves an async callback that needs fake-clock advances to settle', async () => {
         jest.useFakeTimers();
 
@@ -57,6 +103,26 @@ describe('waitForRealTime', () => {
         // actually consume at least its real duration. Measured with
         // getRealSystemTime because fake timers also fake Date.
         expect(jest.getRealSystemTime() - begin).toBeGreaterThanOrEqual(250);
+    });
+
+    it('bounds fake-clock advancement and poll frequency during real-time waits', async () => {
+        jest.useFakeTimers();
+        let polls = 0;
+
+        await expect(
+            waitForRealTime(
+                () => {
+                    polls += 1;
+                    throw new Error('waiting on slow I/O');
+                },
+                { timeout: 120, interval: 50 }
+            )
+        ).rejects.toThrow('waiting on slow I/O');
+
+        // Host timer yielding paces polling (~1ms per turn) instead of
+        // spinning tens of thousands of iterations via MessageChannel.
+        expect(polls).toBeGreaterThanOrEqual(2);
+        expect(polls).toBeLessThan(500);
     });
 
     it('retries an async callback past transient rejections within the deadline', async () => {
@@ -174,6 +240,15 @@ describe('waitForAllSettled', () => {
         await waitForAllSettled([read], { timeout: 10000 });
 
         await expect(read).resolves.toContain('waitForAllSettled');
+    });
+
+    it('resolves already-settled promises without advancing the fake clock', async () => {
+        jest.useFakeTimers();
+        const startFakeNow = Date.now();
+
+        await waitForAllSettled([Promise.resolve('done')]);
+
+        expect(Date.now()).toBe(startFakeNow);
     });
 
     it('counts rejected promises as settled without propagating', async () => {

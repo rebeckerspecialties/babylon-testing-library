@@ -1,5 +1,6 @@
-import { Scene } from '@babylonjs/core';
-import { AdvancedDynamicTexture, Control } from '@babylonjs/gui';
+import { Scene } from '@babylonjs/core/scene';
+import { AdvancedDynamicTexture } from '@babylonjs/gui/2D/advancedDynamicTexture';
+import type { Control } from '@babylonjs/gui/2D/controls/control';
 
 export type BabylonContainer = Scene | AdvancedDynamicTexture | Control;
 
