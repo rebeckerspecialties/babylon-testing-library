@@ -25,8 +25,7 @@ function shouldSwallowRenderError(err: unknown, scene: Scene): boolean {
 
         try {
             const engine = scene.getEngine?.() as unknown as
-                | EngineLike
-                | undefined;
+                EngineLike | undefined;
             if (!engine || Boolean(engine._isDisposed)) {
                 return true;
             }

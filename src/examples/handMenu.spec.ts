@@ -182,8 +182,7 @@ describe('hand menu example: poking buttons with a tracked fingertip', () => {
         // fingertip joint and advance the poke pipeline.
         scene.onBeforeRenderObservable.add(() => {
             const tip = hand.getJointMesh('index-finger-tip' as never) as
-                | AbstractMesh
-                | undefined;
+                AbstractMesh | undefined;
             if (tip) {
                 pokeFrame(
                     scene,

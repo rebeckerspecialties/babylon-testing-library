@@ -3,7 +3,7 @@
         "module": "ES2022",
         "esModuleInterop": true,
         "target": "ES2021",
-        "moduleResolution": "node",
+        "moduleResolution": "bundler",
         "sourceMap": true,
         "outDir": "dist",
         "importHelpers": true,
@@ -13,8 +13,7 @@
         "experimentalDecorators": true,
         "lib": ["es2023", "dom"],
         "skipLibCheck": true,
-        "skipDefaultLibCheck": true,
-        "baseUrl": "."
+        "skipDefaultLibCheck": true
     },
     "exclude": ["node_modules", "tmp"],
     "include": ["src/**/*.ts"]
