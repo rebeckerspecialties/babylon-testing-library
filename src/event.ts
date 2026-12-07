@@ -40,16 +40,6 @@ function createEventFn<K extends keyof EventMap>(
     };
 }
 
-Object.keys(eventMap).forEach((key: keyof EventMap) => {
-    const { defaultInit } = eventMap[key];
-    createEventFn[key] = (node: Control, init?: typeof defaultInit) =>
-        createEventFn(key, node, init ?? defaultInit);
-
-    fireEventFn[key] = (node: Control, init?: typeof defaultInit) => {
-        fireEventFn(node, createEventFn[key](node, init));
-    };
-});
-
 type CreateEventFn = (
     k: keyof EventMap,
     c: Control,
@@ -71,3 +61,25 @@ type fireEventObject = {
 
 export const createEvent = createEventFn as CreateEventFn & CreateEventObject;
 export const fireEvent = fireEventFn as fireEventFn & fireEventObject;
+
+const createEventLookup = createEvent as unknown as Record<
+    keyof EventMap,
+    (
+        node: Control,
+        init?: EventMap[keyof EventMap]['defaultInit']
+    ) => Event<keyof EventMap>
+>;
+const fireEventLookup = fireEvent as unknown as Record<
+    keyof EventMap,
+    (node: Control, init?: EventMap[keyof EventMap]['defaultInit']) => void
+>;
+
+(Object.keys(eventMap) as Array<keyof EventMap>).forEach((key) => {
+    const { defaultInit } = eventMap[key];
+    createEventLookup[key] = (node, init) =>
+        createEventFn(key, node, init ?? defaultInit);
+
+    fireEventLookup[key] = (node, init) => {
+        fireEventFn(node, createEventLookup[key](node, init));
+    };
+});

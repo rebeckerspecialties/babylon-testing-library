@@ -2,6 +2,7 @@ name: Publish Package to npmjs
 on:
     release:
         types: [published]
+    workflow_dispatch:
 jobs:
     build:
         runs-on: ubuntu-latest
@@ -10,14 +11,14 @@ jobs:
             id-token: write
 
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
             # Omit registry-url so setup-node does not write an empty
             # //registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN} line into
             # .npmrc, which can prevent npm OIDC trusted publishing from
             # activating. npm defaults to https://registry.npmjs.org.
-            - uses: actions/setup-node@v4
+            - uses: actions/setup-node@v7
               with:
-                  node-version: '24.x'
+                  node-version: '26.x'
             # npm trusted publishing (OIDC) requires npm >= 11.5.1; no
             # NPM_TOKEN secret is used — auth comes from the id-token
             # permission plus the trusted-publisher config on npmjs.com.

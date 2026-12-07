@@ -65,8 +65,7 @@ const pumpOnce = async (
 };
 
 type SettledOutcome<T> =
-    | { state: 'resolved'; value: T }
-    | { state: 'rejected'; rejection: unknown };
+    { state: 'resolved'; value: T } | { state: 'rejected'; rejection: unknown };
 
 /**
  * Like `waitFor`, but the timeout is enforced in REAL elapsed time whether

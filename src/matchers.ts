@@ -111,8 +111,7 @@ export const babylonMatchers = {
 // The test runner's expect global; typed structurally so this module carries
 // no jest type dependency into consumers.
 declare const expect:
-    | { extend: (matchers: Record<string, unknown>) => void }
-    | undefined;
+    { extend: (matchers: Record<string, unknown>) => void } | undefined;
 
 /** Registers the Babylon matchers with the ambient `expect` global. */
 export const setupBabylonExpect = () => {

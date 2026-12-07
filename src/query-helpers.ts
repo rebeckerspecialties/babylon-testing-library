@@ -22,7 +22,8 @@ export function queryAllByAttribute<AttributeType>(
 ) {
     return findAllMatchingDescendants(
         container,
-        (control) => control[attribute] === value
+        (control) =>
+            (control as unknown as Record<string, unknown>)[attribute] === value
     );
 }
 
